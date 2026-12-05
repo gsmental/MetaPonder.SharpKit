@@ -1,0 +1,11 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- Copy SharpKit_UsageGuide.md to consumer's project root on first build -->
+  <Target Name="CopySharpKitUsageGuide" AfterTargets="Build" Condition="!Exists('$(ProjectDir)SharpKit_UsageGuide.md')">
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\contentFiles\any\any\SharpKit_UsageGuide.md"
+          DestinationFiles="$(ProjectDir)SharpKit_UsageGuide.md"
+          SkipUnchangedFiles="true" />
+    <Message Text="MetaPonder.SharpKit: Usage guide copied to your project → SharpKit_UsageGuide.md" Importance="high" />
+  </Target>
+
+</Project>

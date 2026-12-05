@@ -1,0 +1,61 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+
+	<PropertyGroup>
+		<!-- Supported Frameworks -->
+		<TargetFrameworks>net6.0;net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+
+		<!-- Assembly Information -->
+		<RootNamespace>MetaPonder.SharpKit</RootNamespace>
+		<AssemblyName>MetaPonder.SharpKit</AssemblyName>
+		<Version>1.0.0</Version>
+		<Authors>MetaPonder</Authors>
+		<Company>MetaPonder Solutions Pvt. Ltd.</Company>
+		<Product>MetaPonder.SharpKit</Product>
+
+		<!-- NuGet Package Information -->
+		<PackageId>MetaPonder.SharpKit</PackageId>
+		<Description>A reusable .NET library providing database helpers, security middleware, response wrappers, validation, and developer productivity tools for building secure and maintainable ASP.NET Core applications.</Description>
+		<PackageTags>DotNet;ASP.NET-Core;Utilities;Dapper;SQL-Server;Security;Middleware;Validation;API;Developer-Tools</PackageTags>
+		<PackageProjectUrl>https://github.com/gsmental/MetaPonder.SharpKit</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/gsmental/MetaPonder.SharpKit.git</RepositoryUrl>
+		<RepositoryType>git</RepositoryType>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+
+		<!-- XML Documentation -->
+		<GenerateDocumentationFile>true</GenerateDocumentationFile>
+		<NoWarn>$(NoWarn);1591</NoWarn>
+
+		<!-- NuGet Symbols -->
+		<IncludeSymbols>true</IncludeSymbols>
+		<SymbolPackageFormat>snupkg</SymbolPackageFormat>
+
+		<!-- Build Configuration -->
+		<GeneratePackageOnBuild>false</GeneratePackageOnBuild>
+	</PropertyGroup>
+
+
+	<ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Validation\ValidateAttributes.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" Version="2.1.35" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="5.2.2" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+
+  <!-- Include usage guide in NuGet package → copies to consumer's project on build -->
+  <ItemGroup>
+    <None Include="SharpKit_UsageGuide.md" Pack="true" PackagePath="contentFiles\any\any\SharpKit_UsageGuide.md" />
+    <None Include="build\MetaPonder.SharpKit.targets" Pack="true" PackagePath="build\MetaPonder.SharpKit.targets" />
+  </ItemGroup>
+
+</Project>
