@@ -1,19 +1,12 @@
 # MetaPonder.SharpKit — Quick Reference Guide
 
-> Add this DLL reference to your ASP.NET Core Web API project and follow these steps.
+Right-click your project → **Manage NuGet Packages** → Browse → Search `MetaPonder.SharpKit` → Install.
 
----
+**Using .NET CLI:**
 
-## 1. Add Reference
-
-Right-click your project → **Add** → **Project Reference** → Select `MetaPonder.SharpKit`
-
-Or add in `.csproj`:
-```xml
-<ProjectReference Include="..\MetaPonder.SharpKit\MetaPonder.SharpKit.csproj" />
+```bash
+dotnet add package MetaPonder.SharpKit
 ```
-
----
 
 ## 2. Program.cs Setup (Copy-Paste This)
 
