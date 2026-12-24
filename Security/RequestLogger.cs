@@ -21,8 +21,7 @@ public static class RequestLoggerMiddleware
         return app.Use(async (context, next) =>
         {
             var sw = Stopwatch.StartNew();
-            var ip = context.Request.Headers["X-Forwarded-For"].FirstOrDefault()
-                     ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+            var ip = ClientIp.Get(context);
             var method = context.Request.Method;
             var path = context.Request.Path.ToString();
 

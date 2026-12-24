@@ -127,55 +127,24 @@ public static class BulkInsertHelper
     //  INSERT WITH STORED PROCEDURE (TVP)
     // ═══════════════════════════════════════════════════════════
 
+    // tvpParamName is deliberately not optional in the next two: a default value here
+    // makes the 3-argument call ambiguous with the overloads below.
+
     /// <summary>
     /// Bulk insert using Table-Valued Parameter with a Stored Procedure.
     /// </summary>
     /// <param name="data">Source DataTable</param>
     /// <param name="spName">Stored procedure name (e.g., "usp_BulkInsertStudents")</param>
     /// <param name="tvpName">SQL Table Type name (e.g., "StudentTableType")</param>
-    /// <param name="tvpParamName">SP parameter name (default: "@Data")</param>
-    public static BulkResult InsertWithSP(DataTable data, string spName, string tvpName,
-        string tvpParamName = "@Data")
-    {
-        try
-        {
-            if (data == null || data.Rows.Count == 0)
-                return BulkResult.Fail("No data to insert.");
-
-            using var conn = new SqlConnection(GetConnectionString());
-            conn.Open();
-
-            using var cmd = new SqlCommand(spName, conn);
-            cmd.CommandType = CommandType.StoredProcedure;
-            cmd.CommandTimeout = 120;
-
-            var param = cmd.Parameters.AddWithValue(tvpParamName, data);
-            param.SqlDbType = SqlDbType.Structured;
-            param.TypeName = tvpName;
-
-            var rowsAffected = cmd.ExecuteNonQuery();
-
-            AuditLogger.Log("BULK_INSERT_TVP", spName,
-                $"Inserted {data.Rows.Count} rows via TVP '{tvpName}'");
-
-            return BulkResult.Ok(data.Rows.Count, rowsAffected);
-        }
-        catch (Exception ex)
-        {
-            ErrorLogger.Log(ex, controller: "BulkInsertHelper", action: "InsertWithSP");
-            return BulkResult.Fail($"TVP insert failed: {ex.Message}");
-        }
-    }
+    /// <param name="tvpParamName">SP parameter name (e.g., "@Data")</param>
+    public static BulkResult InsertWithSP(DataTable data, string spName, string tvpName, string tvpParamName)
+        => InsertWithSP(data, spName, tvpName, tvpParamName, otherParams: null);
 
     /// <summary>
     /// Bulk insert List&lt;T&gt; using Table-Valued Parameter with a Stored Procedure.
     /// </summary>
-    public static BulkResult InsertWithSP<T>(List<T> list, string spName, string tvpName,
-        string tvpParamName = "@Data")
-    {
-        var dt = ListToDataTable(list);
-        return InsertWithSP(dt, spName, tvpName, tvpParamName);
-    }
+    public static BulkResult InsertWithSP<T>(List<T> list, string spName, string tvpName, string tvpParamName)
+        => InsertWithSP(list, spName, tvpName, tvpParamName, otherParams: null);
 
     /// <summary>
     /// Bulk insert using TVP with additional parameters alongside the table data.
@@ -228,7 +197,7 @@ public static class BulkInsertHelper
             var rowsAffected = cmd.ExecuteNonQuery();
 
             var paramInfo = otherParams != null
-                ? $" with params: {string.Join(", ", otherParams.GetType().GetProperties().Select(p => $"{p.Name}={p.GetValue(otherParams)}"))}"
+                ? $" with params: {LogRedactor.Serialize(otherParams)}"
                 : "";
 
             AuditLogger.Log("BULK_INSERT_TVP", spName,

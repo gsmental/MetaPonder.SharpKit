@@ -18,33 +18,60 @@ public static class InputSanitizer
     //  XSS PREVENTION
     // ═══════════════════════════════════════════════════════════
 
+    private const int MaxSanitizePasses = 20;
+
     /// <summary>
-    /// Remove dangerous HTML tags and attributes. Keeps plain text.
-    /// Use this on ANY user input that will be displayed back in HTML.
+    /// Remove dangerous HTML tags and attributes. Keeps plain text and simple formatting.
+    /// This is a blocklist, so it can't catch every trick. If you don't need to
+    /// keep any HTML, use EncodeHtml instead: it is always safe.
     /// </summary>
     public static string SanitizeHtml(string? input)
     {
         if (string.IsNullOrEmpty(input)) return string.Empty;
 
+        // Removing one piece can join the text around it into a new tag
+        // (<scr<script></script>ipt>), so repeat until nothing changes.
+        for (var pass = 0; pass < MaxSanitizePasses; pass++)
+        {
+            var cleaned = SanitizeOnce(input);
+            if (cleaned == input) return cleaned.Trim();
+            input = cleaned;
+        }
+
+        // Still changing: deliberately nested input. Don't trust any of its HTML.
+        return EncodeHtml(input).Trim();
+    }
+
+    private static string SanitizeOnce(string input)
+    {
         // Remove script tags and content
-        input = Regex.Replace(input, @"<script[^>]*>[\s\S]*?</script>", "", RegexOptions.IgnoreCase);
+        input = Regex.Replace(input, @"<script[^>]*>[\s\S]*?</script[^>]*>", "", RegexOptions.IgnoreCase);
 
         // Remove event handlers (onclick, onerror, onload, etc.)
-        input = Regex.Replace(input, @"\s*on\w+\s*=\s*([""']).*?\1", "", RegexOptions.IgnoreCase);
+        input = Regex.Replace(input, @"\s*on\w+\s*=\s*([""']).*?\1", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
         input = Regex.Replace(input, @"\s*on\w+\s*=\s*[^\s>]+", "", RegexOptions.IgnoreCase);
 
         // Remove javascript: and vbscript: protocols
         input = Regex.Replace(input, @"(javascript|vbscript|data)\s*:", "", RegexOptions.IgnoreCase);
 
-        // Remove iframe, object, embed, form, input tags
-        input = Regex.Replace(input, @"<\s*/?\s*(iframe|object|embed|form|input|textarea|button|select|link|meta|base|applet)[^>]*>",
-            "", RegexOptions.IgnoreCase);
+        // Same protocols hidden with entities or line breaks (java&#115;cript:)
+        input = Regex.Replace(input, @"\b(href|src|action|background|poster)\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)",
+            m => IsScriptUrl(m.Groups[2].Value) ? "" : m.Value, RegexOptions.IgnoreCase);
+
+        // Remove dangerous tags, including unclosed <script> and one cut off at the end of the input
+        const string tags = @"(script|svg|math|style|iframe|object|embed|form|input|textarea|button|select|link|meta|base|applet)\b";
+        input = Regex.Replace(input, @"<\s*/?\s*" + tags + "[^>]*>|</?" + tags + "[^>]*$", "", RegexOptions.IgnoreCase);
 
         // Remove style expressions
         input = Regex.Replace(input, @"expression\s*\(", "", RegexOptions.IgnoreCase);
-        input = Regex.Replace(input, @"url\s*\(", "url (", RegexOptions.IgnoreCase);
+        return Regex.Replace(input, @"url\s*\(", "url (", RegexOptions.IgnoreCase);
+    }
 
-        return input.Trim();
+    private static bool IsScriptUrl(string attributeValue)
+    {
+        var url = HttpUtility.HtmlDecode(attributeValue.Trim('"', '\''));
+        url = new string(url.Where(c => !char.IsWhiteSpace(c) && !char.IsControl(c)).ToArray());
+        return Regex.IsMatch(url, "^(javascript|vbscript|data):", RegexOptions.IgnoreCase);
     }
 
     /// <summary>
@@ -171,8 +198,12 @@ public static class InputSanitizer
         try
         {
             var fullPath = Path.GetFullPath(filePath);
-            var allowedDir = Path.GetFullPath(allowedDirectory);
-            return fullPath.StartsWith(allowedDir, StringComparison.OrdinalIgnoreCase);
+            var allowedDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(allowedDirectory));
+
+            // Compare with a trailing separator so "C:\uploads-old" isn't taken as inside "C:\uploads"
+            var prefix = Path.EndsInDirectorySeparator(allowedDir) ? allowedDir : allowedDir + Path.DirectorySeparatorChar;
+            return fullPath.Equals(allowedDir, StringComparison.OrdinalIgnoreCase)
+                || fullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }
         catch
         {

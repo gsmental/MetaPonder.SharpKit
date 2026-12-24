@@ -202,8 +202,8 @@ public static class Check
             return true; // unknown extension — skip magic byte check
 
         return signatures[ext].Any(sig =>
-            sig.Length <= bytes.Length &&
-            sig.Select((b, i) => b == bytes[i]).Count(x => x) >= 2);
+            bytes.Length >= sig.Length &&
+            bytes.AsSpan(0, sig.Length).SequenceEqual(sig));
     }
 }
 

@@ -48,6 +48,16 @@ app.UseRequestLogger(slowThresholdMs: 3000);
 app.Run();
 ```
 
+### Behind a Proxy or Load Balancer?
+
+`X-Forwarded-For` is ignored unless it comes from the same machine or from a proxy you register,
+because any client can fake it. If your proxy runs on another server, add this, otherwise all users
+share one rate limit:
+
+```csharp
+ClientIp.TrustProxy("10.0.0.5");   // your proxy's IP
+```
+
 ### Multiple Databases?
 ```csharp
 public static class Dbs
@@ -417,6 +427,18 @@ public class StudentController : ControllerBase
               → returns ApiResponse { success: false, statusCode: 500, message: "error" }
 ```
 
+**Which error message does the client see?**
+- Messages your SP raises with `RAISERROR` / `THROW` are returned as they are.
+- Other database errors return `"A database error occurred. Please try again later."`, because the raw text
+  reveals table, column and server names. The full error is in `tbl_ErrorLog`.
+- Change the text with `DbErrors.GenericMessage`. To see raw errors while developing:
+
+```csharp
+DbErrors.ExposeDetails = app.Environment.IsDevelopment();
+```
+
+Logged parameters whose name looks sensitive (password, OTP, token, Aadhaar, PIN...) are stored as `****`.
+
 **No BLL file. No DLL file. No try-catch. Errors auto-logged.**
 
 ---
@@ -435,7 +457,7 @@ All responses use the same JSON shape — **frontend needs NO changes**:
 Manual usage (when you need custom logic):
 ```csharp
 return ApiResponse.Ok(dt);              // 200 with data
-return ApiResponse.Ok("Done!");         // 200 with message
+return ApiResponse.OkMessage("Done!");  // 200 with message
 return ApiResponse.NoData();            // 404
 return ApiResponse.BadRequest("msg");   // 400
 return ApiResponse.Fail("msg");         // 500
@@ -466,43 +488,19 @@ if (!result.IsValid)
 
 ---
 
-## 8. Validation Attributes — On Model Properties
+## 8. Validating a Model
 
 ```csharp
 using MetaPonder.SharpKit.Validation;
 
-public class StudentFormModel
-{
-    [RollNo]              // validates roll number format
-    public string RollNo { get; set; }
-
-    [Mobile]              // 10-digit Indian mobile
-    public string Phone { get; set; }
-
-    [Aadhaar]             // 12-digit aadhaar number
-    public string AadhaarNo { get; set; }
-
-    [PositiveInt]         // must be > 0
-    public int InstId { get; set; }
-
-    [NotEmpty]            // required, non-whitespace
-    public string Name { get; set; }
-
-    [SafeFileName]        // blocks ../path/traversal
-    public string? FileName { get; set; }
-
-    [EmailAddressStrict]  // strict email format
-    public string Email { get; set; }
-
-    [IPAddress]           // valid IPv4
-    public string? Ip { get; set; }
-}
-
-// In Controller — ASP.NET validates AUTOMATICALLY:
 [HttpPost]
 public IActionResult Save([FromBody] StudentFormModel model)
 {
-    // If model is invalid, ASP.NET returns 400 BEFORE this code runs
+    if (!Check.RequireAll(model.RollNo, model.Name))
+        return new ObjectResult(ApiResponse.BadRequest("Roll number and name are required"));
+    if (!Check.IsMobile(model.Phone))
+        return new ObjectResult(ApiResponse.BadRequest("Invalid mobile number"));
+
     return new ObjectResult(DbExec.Default.SafeExec("usp_SaveStudent",
         new { model.RollNo, model.Name, model.Phone, model.InstId }));
 }
@@ -517,7 +515,7 @@ public IActionResult Save([FromBody] StudentFormModel model)
 using MetaPonder.SharpKit.Security;
 
 // XSS Prevention — clean user input before displaying
-var clean = InputSanitizer.SanitizeHtml(userInput);     // removes <script>, onclick, etc.
+var clean = InputSanitizer.SanitizeHtml(userInput);     // removes <script>, onclick, etc. (blocklist: prefer EncodeHtml)
 var encoded = InputSanitizer.EncodeHtml(userInput);     // full HTML encode
 var text = InputSanitizer.StripHtmlTags(userInput);     // removes ALL tags
 
@@ -542,8 +540,7 @@ InputSanitizer.Mask("any secret", showChars: 2); // "an*****et"
 ```csharp
 using MetaPonder.SharpKit.Security;
 
-var userId = JwtHelper.GetUserId(HttpContext);
-var name   = JwtHelper.GetUserName(HttpContext);
+var userId = JwtHelper.GetClaim(HttpContext, "UserId");   // use your token's claim names
 var roleId = JwtHelper.GetRoleId(HttpContext);
 var ip     = JwtHelper.GetClientIp(HttpContext);
 var claim  = JwtHelper.GetClaim(HttpContext, "CustomClaimName");
@@ -607,7 +604,7 @@ dt.ToDynamic();                    // DataTable → List<dynamic>
 dt.ToList<StudentModel>();         // DataTable → List<T>
 students.ToDataTable();            // List<T> → DataTable
 dt.ToXmlString();                  // DataTable → XML string
-jsonString.JsonToDataTable();      // JSON string → DataTable
+DataTableExtensions.JsonToDataTable(dynamicList);  // dynamic list → DataTable
 reader.ToDataSet();                // IDataReader → DataSet
 ```
 
@@ -615,36 +612,7 @@ reader.ToDataSet();                // IDataReader → DataSet
 
 ## 12. Utility Helpers
 
-```csharp
-using MetaPonder.SharpKit.Utility;
-
-// DateTime (IST)
-DateTimeHelper.IstNow();                  // current IST time
-DateTimeHelper.IsSameWeek(d1, d2);
-DateTimeHelper.IsSameMonth(d1, d2);
-DateTimeHelper.WeekStart(DateTime.Now);
-DateTimeHelper.MonthStart(DateTime.Now);
-DateTimeHelper.ToYMD();                   // "20261205"
-DateTimeHelper.ToYMDHMS();                // "20261205123500"
-
-// Random & Text
-TextHelper.Random(10);                    // "aB3xK9mN2p"
-TextHelper.RandomDigits(6);              // "482917"
-TextHelper.RandomAlphaUpper(8);          // "A3B9K2M5"
-TextHelper.Guid();                        // "a1b2c3d4..."
-TextHelper.GuidDouble();                  // 64 hex chars
-TextHelper.Truncate("long text", 5);     // "long ..."
-TextHelper.RemoveIllegalChars("a@b#c");  // "abc"
-TextHelper.DigitsToWords("123");         // "One Two Three"
-
-// IP Address
-IpHelper.ToLong("192.168.1.1");          // 3232235777
-IpHelper.ToDotted(3232235777);           // "192.168.1.1"
-
-// File
-FileHelper.EnsureDirectory(@"D:\Uploads\Photos");
-FileHelper.GetExtension("report.pdf");   // "pdf"
-```
+See STEP 20 for `MiscFunc` (dates, random strings, GUIDs, text).
 
 ---
 
@@ -673,6 +641,8 @@ app.UseStaticFiles();       // Only serves safe files now
 | Scripts | `.bat`, `.cmd`, `.ps1`, `.sh` |
 | Paths | `/.git/`, `/bin/`, `/obj/`, `/properties/`, `/node_modules/` |
 | Specific files | `appsettings.json`, `web.config`, `program.cs`, `startup.cs`, `dockerfile`, etc. |
+
+> Swagger / OpenAPI documents (`/swagger/*.json`, `/openapi/*.json`) are not blocked.
 
 > **Security:** Returns **404** (not 403) — doesn't reveal the file exists. Path traversal (`..`, `%2e`, null bytes) also blocked.
 
@@ -716,8 +686,8 @@ SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass");
 // With custom port
 SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass", port: 2121);
 
-// With SSL on port 990 (recommended for production)
-SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass", port: 990, useSsl: true);
+// With SSL (recommended for production). Explicit FTPS only: implicit FTPS on port 990 is not supported
+SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass", useSsl: true);
 ```
 
 ### Constructor Parameters
@@ -731,7 +701,7 @@ SecureFtp(string host, string username, string password, int port = 21, bool use
 | host        | —       | FTP server address (ftp://192.168.1.100) |
 | username    | —       | FTP username                             |
 | password    | —       | FTP password                             |
-| port        | 21      | FTP port number (21, 990, 2121, etc.)    |
+| port        | 21      | FTP port number (21, 2121, etc.)        |
 | useSsl      | false   | Enable FTPS (SSL/TLS encryption)         |
 | usePassive  | true    | Use passive mode (recommended)           |
 
@@ -748,7 +718,7 @@ public static class Ftps
 // In Program.cs — each server can have its own port:
 Ftps.Docs   = new SecureFtp("ftp://192.168.1.100", "docsUser", "pass1");                          // port 21
 Ftps.Photos = new SecureFtp("ftp://192.168.1.101", "photoUser", "pass2", port: 2121);              // port 2121
-Ftps.Backup = new SecureFtp("ftp://10.0.0.50", "backupUser", "pass3", port: 990, useSsl: true);    // FTPS on 990
+Ftps.Backup = new SecureFtp("ftp://10.0.0.50", "backupUser", "pass3", useSsl: true);               // explicit FTPS
 ```
 
 ### FtpConfig — Per-Project File Rules
@@ -866,7 +836,7 @@ public class DocumentController : ControllerBase
     [HttpPost]
     public IActionResult Upload(IFormFile file, int projectId)
     {
-        var userId = JwtHelper.GetUserId(HttpContext);
+        int.TryParse(JwtHelper.GetClaim(HttpContext, "UserId"), out var userId);
         var result = SecureFtp.Default.Upload(
             file.OpenReadStream(),
             file.FileName,
@@ -882,7 +852,7 @@ public class DocumentController : ControllerBase
     [HttpGet]
     public IActionResult Download(string path)
     {
-        var userId = JwtHelper.GetUserId(HttpContext);
+        int.TryParse(JwtHelper.GetClaim(HttpContext, "UserId"), out var userId);
         var (bytes, result) = SecureFtp.Default.Download(path, userId);
         if (!result.Success) return NotFound(ApiResponse.Fail(result.Message));
         return File(bytes!, "application/octet-stream", result.FileName);
@@ -891,8 +861,8 @@ public class DocumentController : ControllerBase
     [HttpDelete]
     public IActionResult Delete(string path, string reason)
     {
-        var userId = JwtHelper.GetUserId(HttpContext);
-        var userName = JwtHelper.GetUserName(HttpContext) ?? "Unknown";
+        int.TryParse(JwtHelper.GetClaim(HttpContext, "UserId"), out var userId);
+        var userName = JwtHelper.GetClaim(HttpContext, "UserName") ?? "Unknown";
         var result = SecureFtp.Default.Delete(path, deletedBy: userName, reason: reason, userId: userId);
         return new ObjectResult(result.Success ? ApiResponse.Ok(result.Message) : ApiResponse.Fail(result.Message));
     }
@@ -1172,7 +1142,7 @@ string? instId = JwtHelper.GetClaim(HttpContext, "InstId");
 // Get role ID (checks both "RoleId" and ClaimTypes.Role)
 int roleId = JwtHelper.GetRoleId(HttpContext);
 
-// Get client IP (handles X-Forwarded-For from reverse proxy)
+// Get client IP (X-Forwarded-For is only used when it comes from a trusted proxy)
 string ip = JwtHelper.GetClientIp(HttpContext);
 
 // Get all claims as dictionary (great for debugging/logging)
@@ -1498,7 +1468,7 @@ app.MapControllers();
 | Validate file upload | `Check.IsValidFile(name, bytes, maxKB, exts)` |
 | Clean HTML input | `InputSanitizer.SanitizeHtml(input)` |
 | Mask for logging | `InputSanitizer.MaskMobile(phone)` |
-| Get user from JWT | `JwtHelper.GetUserId(HttpContext)` |
+| Get user from JWT | `JwtHelper.GetClaim(HttpContext, "UserId")` |
 | Log audit action | `AuditLogger.Log("INSERT", "Table", "details")` |
 | Log error | `ErrorLogger.Log(ex, controller: "Name")` |
 | Block file downloads | `app.UseFileAccessGuard()` |
@@ -1533,18 +1503,17 @@ app.MapControllers();
 | New GUID | `MiscFunc.Guid()` |
 | Truncate string | `MiscFunc.Truncate(text, 50)` |
 | Date YYYYMMDD | `MiscFunc.ToYMD()` |
-| Current IST time | `DateTimeHelper.IstNow()` |
 
 ---
 
 ## Namespace Reference
 
 ```csharp
-using MetaPonder.SharpKit.Data;         // DbExec, Safe, BulkInsertHelper, BackupHelper
-using MetaPonder.SharpKit.Validation;   // Check, FileCheckResult, [RollNo], [Mobile], etc.
+using MetaPonder.SharpKit.Data;         // DbExec, DbErrors, Safe, BulkInsertHelper, BackupHelper
+using MetaPonder.SharpKit.Validation;   // Check, FileCheckResult
 using MetaPonder.SharpKit.Extensions;   // DataTableExtensions, StatusCodes, GuidSingle/Double
 using MetaPonder.SharpKit.Utility;      // CacheHelper, MiscFunc (Random, Guid, Truncate, etc.)
-using MetaPonder.SharpKit.Logging;      // ErrorLogger
-using MetaPonder.SharpKit.Security;     // InputSanitizer, AuditLogger, JwtHelper, SecurityHeaders, RequestLogger, FileAccessGuard, RateLimiter
+using MetaPonder.SharpKit.Logging;      // ErrorLogger, LogRedactor
+using MetaPonder.SharpKit.Security;     // InputSanitizer, AuditLogger, JwtHelper, ClientIp, SecurityHeaders, RequestLogger, FileAccessGuard, RateLimiter
 using MetaPonder.SharpKit.Ftp;          // SecureFtp, FtpConfig, FtpResult
 ```

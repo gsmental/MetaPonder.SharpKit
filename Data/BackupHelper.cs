@@ -163,19 +163,20 @@ public static class BackupHelper
 
             // Set database to single-user mode
             ExecuteSql(conn, $@"
-                IF EXISTS (SELECT 1 FROM sys.databases WHERE name = '{databaseName}')
+                IF EXISTS (SELECT 1 FROM sys.databases WHERE name = @db)
                 BEGIN
-                    ALTER DATABASE [{databaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
-                END");
+                    ALTER DATABASE {QuoteName(databaseName)} SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+                END", timeoutSeconds: 120, new SqlParameter("@db", databaseName));
 
             // Restore
-            ExecuteSql(conn, $@"
-                RESTORE DATABASE [{databaseName}]
-                FROM DISK = '{bakFilePath}'
-                WITH REPLACE;", timeoutSeconds: 600);
+            ExecuteSql(conn, @"
+                RESTORE DATABASE @db
+                FROM DISK = @path
+                WITH REPLACE;", timeoutSeconds: 600,
+                new SqlParameter("@db", databaseName), new SqlParameter("@path", bakFilePath));
 
             // Set back to multi-user
-            ExecuteSql(conn, $"ALTER DATABASE [{databaseName}] SET MULTI_USER;");
+            ExecuteSql(conn, $"ALTER DATABASE {QuoteName(databaseName)} SET MULTI_USER;");
 
             AuditLogger.Log("DB_RESTORE", databaseName,
                 $"Restored from: {bakFilePath}");
@@ -281,7 +282,7 @@ public static class BackupHelper
             conn.Open();
 
             using var cmd = new SqlCommand($@"
-                USE [{databaseName}];
+                USE {QuoteName(databaseName)};
                 SELECT
                     DB_NAME() AS DatabaseName,
                     SUM(CASE WHEN type = 0 THEN size END) * 8.0 / 1024 AS DataSizeMB,
@@ -319,12 +320,15 @@ public static class BackupHelper
             if (string.IsNullOrWhiteSpace(databaseName))
                 return BackupResult.Fail("Database name is required.");
 
-            var backupDir = savePath?.TrimEnd('\\', '/') + "\\" ?? _defaultBackupPath;
+            var backupDir = string.IsNullOrWhiteSpace(savePath)
+                ? _defaultBackupPath
+                : savePath.TrimEnd('\\', '/') + "\\";
             if (!Directory.Exists(backupDir))
                 Directory.CreateDirectory(backupDir);
 
             var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-            var fileName = $"{databaseName}_{timestamp}_FULL.bak";
+            var safeName = string.Join("_", databaseName.Split(Path.GetInvalidFileNameChars()));
+            var fileName = $"{safeName}_{timestamp}_FULL.bak";
             var filePath = Path.Combine(backupDir, fileName);
 
             var connStr = GetConnectionString();
@@ -332,9 +336,10 @@ public static class BackupHelper
             conn.Open();
 
             var compressionClause = compression ? " WITH COMPRESSION" : "";
-            var sql = $"BACKUP DATABASE [{databaseName}] TO DISK = '{filePath}'{compressionClause};";
+            var sql = $"BACKUP DATABASE @db TO DISK = @path{compressionClause};";
 
-            ExecuteSql(conn, sql, timeoutSeconds: 600);
+            ExecuteSql(conn, sql, timeoutSeconds: 600,
+                new SqlParameter("@db", databaseName), new SqlParameter("@path", filePath));
 
             var fileInfo = new FileInfo(filePath);
             var sizeMB = Math.Round(fileInfo.Length / 1024.0 / 1024.0, 1);
@@ -362,10 +367,15 @@ public static class BackupHelper
         }
     }
 
-    private static void ExecuteSql(SqlConnection conn, string sql, int timeoutSeconds = 120)
+    /// <summary>Quote an identifier for the statements that can't take a parameter.</summary>
+    private static string QuoteName(string name) => "[" + name.Replace("]", "]]") + "]";
+
+    private static void ExecuteSql(SqlConnection conn, string sql, int timeoutSeconds = 120,
+        params SqlParameter[] parameters)
     {
         using var cmd = new SqlCommand(sql, conn);
         cmd.CommandTimeout = timeoutSeconds;
+        cmd.Parameters.AddRange(parameters);
         cmd.ExecuteNonQuery();
     }
 }

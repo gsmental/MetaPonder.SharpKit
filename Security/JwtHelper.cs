@@ -8,7 +8,7 @@ namespace MetaPonder.SharpKit.Security;
 /// Use in controllers instead of parsing claims manually.
 ///
 /// USAGE:
-///   var userId = JwtHelper.GetUserId(HttpContext);
+///   var userId = JwtHelper.GetClaim(HttpContext, "UserId");
 ///   var role   = JwtHelper.GetClaim(HttpContext, "RoleId");
 ///   var ip     = JwtHelper.GetClientIp(HttpContext);
 /// </summary>
@@ -25,14 +25,8 @@ public static class JwtHelper
         return int.TryParse(value, out int id) ? id : 0;
     }
 
-    /// <summary>Get client IP address (handles reverse proxy).</summary>
-    public static string GetClientIp(HttpContext context)
-    {
-        var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(forwarded))
-            return forwarded.Split(',')[0].Trim();
-        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-    }
+    /// <summary>Get client IP address (handles trusted reverse proxies, see <see cref="ClientIp"/>).</summary>
+    public static string GetClientIp(HttpContext context) => ClientIp.Get(context);
 
     /// <summary>Get all claims as dictionary (for debugging/logging).</summary>
     public static Dictionary<string, string> GetAllClaims(HttpContext context)

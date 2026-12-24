@@ -40,7 +40,7 @@ public static class Safe
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse.Fail(ex.Message);
+            return ApiResponse.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -68,7 +68,7 @@ public static class Safe
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse.Fail(ex.Message);
+            return ApiResponse.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -96,7 +96,7 @@ public static class Safe
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse<T>.Fail(ex.Message);
+            return ApiResponse<T>.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -114,7 +114,7 @@ public static class Safe
         try
         {
             action();
-            return ApiResponse.Ok(successMsg);
+            return ApiResponse.OkMessage(successMsg);
         }
         catch (Exception ex)
         {
@@ -125,7 +125,7 @@ public static class Safe
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse.Fail(ex.Message);
+            return ApiResponse.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -153,7 +153,7 @@ public static class Safe
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse.Fail(ex.Message);
+            return ApiResponse.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -181,7 +181,7 @@ public static class Safe
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse<T>.Fail(ex.Message);
+            return ApiResponse<T>.Fail(DbErrors.ClientMessage(ex));
         }
     }
 }

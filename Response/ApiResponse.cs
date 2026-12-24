@@ -36,6 +36,13 @@ public class ApiResponse
         return new ApiResponse { data = data };
     }
 
+    /// <summary>
+    /// Success with a custom message (insert/update/delete).
+    /// The text is also kept in "data", where older frontends read it from.
+    /// </summary>
+    public static ApiResponse OkMessage(string message)
+        => new() { data = message, message = message };
+
     public static ApiResponse NoData(string message = "No Record Found")
     {
         return new ApiResponse

@@ -15,8 +15,8 @@ namespace MetaPonder.SharpKit.Ftp;
 ///   // With custom port
 ///   SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass", port: 2121);
 ///
-///   // With SSL on port 990
-///   SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass", port: 990, useSsl: true);
+///   // With SSL (explicit FTPS, normally port 21; implicit FTPS on port 990 is not supported)
+///   SecureFtp.Default = new SecureFtp("ftp://192.168.1.100", "user", "pass", useSsl: true);
 ///
 ///   // Multiple FTP servers with different ports
 ///   public static class Ftps
@@ -27,7 +27,7 @@ namespace MetaPonder.SharpKit.Ftp;
 ///   }
 ///   Ftps.Docs   = new SecureFtp("ftp://192.168.1.100", "docsUser", "pass1");
 ///   Ftps.Photos = new SecureFtp("ftp://192.168.1.101", "photoUser", "pass2", port: 2121);
-///   Ftps.Backup = new SecureFtp("ftp://10.0.0.50", "backupUser", "pass3", port: 990, useSsl: true);
+///   Ftps.Backup = new SecureFtp("ftp://10.0.0.50", "backupUser", "pass3", useSsl: true);
 ///
 /// UPLOAD:
 ///   var config = new FtpConfig("StudentPhotos", maxSizeKB: 500, "jpg", "png");
@@ -59,8 +59,8 @@ public class SecureFtp
     /// <param name="host">FTP server address (e.g., "ftp://192.168.1.100" or "192.168.1.100")</param>
     /// <param name="username">FTP username</param>
     /// <param name="password">FTP password</param>
-    /// <param name="port">FTP port (default 21, FTPS commonly 990, SFTP 22)</param>
-    /// <param name="useSsl">Use FTPS (SSL/TLS) — recommended for production</param>
+    /// <param name="port">FTP port (default 21). Implicit FTPS (990) and SFTP (22) are not supported</param>
+    /// <param name="useSsl">Use explicit FTPS (SSL/TLS) — recommended for production</param>
     /// <param name="usePassive">Use passive mode — recommended for firewalls</param>
     public SecureFtp(string host, string username, string password, int port = 21, bool useSsl = false, bool usePassive = true)
     {
@@ -121,7 +121,8 @@ public class SecureFtp
                 var allowedExts = config.AllowedExtensions.Count > 0
                     ? config.AllowedExtensions.ToArray()
                     : new[] { ext };
-                var fileCheck = Check.IsValidFile(fileName, fileBytes, (int)config.MaxSizeKB, allowedExts);
+                // Size was already checked above, where MaxSizeKB = 0 means no limit
+                var fileCheck = Check.IsValidFile(fileName, fileBytes, int.MaxValue, allowedExts);
                 if (!fileCheck.IsValid)
                     return FtpResult.Fail($"File content validation failed: {fileCheck.Error}");
             }

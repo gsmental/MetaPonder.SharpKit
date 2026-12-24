@@ -14,6 +14,9 @@ namespace MetaPonder.SharpKit.Security;
 /// For login endpoints, use stricter limits:
 ///   app.UseRateLimiter(maxRequests: 5, windowSeconds: 300, pathFilter: "/api/Auth/");
 ///   // 5 login attempts per 5 minutes
+///
+/// Behind a proxy or load balancer on another server, also call
+/// ClientIp.TrustProxy("proxy ip"), or all users share the proxy's limit.
 /// </summary>
 public static class RateLimiterMiddleware
 {
@@ -23,6 +26,9 @@ public static class RateLimiterMiddleware
         int windowSeconds = 60,
         string? pathFilter = null)
     {
+        // StartsWithSegments never matches "/api/Auth/login" against "/api/Auth/"
+        pathFilter = pathFilter?.TrimEnd('/');
+
         var tracker = new ConcurrentDictionary<string, ClientInfo>();
 
         // Cleanup old entries every 5 minutes
@@ -46,7 +52,7 @@ public static class RateLimiterMiddleware
                 return;
             }
 
-            var clientIp = GetClientIp(context);
+            var clientIp = ClientIp.Get(context);
             var key = pathFilter != null ? $"{clientIp}:{pathFilter}" : clientIp;
             var now = DateTime.UtcNow;
 
@@ -81,16 +87,6 @@ public static class RateLimiterMiddleware
 
             await next();
         });
-    }
-
-    private static string GetClientIp(HttpContext context)
-    {
-        // Check for forwarded IP (behind load balancer/reverse proxy)
-        var forwarded = context.Request.Headers["X-Forwarded-For"].FirstOrDefault();
-        if (!string.IsNullOrEmpty(forwarded))
-            return forwarded.Split(',')[0].Trim();
-
-        return context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
     }
 
     private class ClientInfo

@@ -1,7 +1,6 @@
 using Dapper;
 using MetaPonder.SharpKit.Logging;
 using Microsoft.Data.SqlClient;
-using Newtonsoft.Json;
 using System.Data;
 using System.Runtime.CompilerServices;
 
@@ -226,11 +225,11 @@ public class DbExec
                 controller: controller,
                 action: callerMethod,
                 spName: sp,
-                inputParams: SerializeParam(param),
+                inputParams: LogRedactor.Serialize(param),
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse.Fail(ex.Message);
+            return ApiResponse.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -255,11 +254,11 @@ public class DbExec
                 controller: controller,
                 action: callerMethod,
                 spName: sp,
-                inputParams: SerializeParam(param),
+                inputParams: LogRedactor.Serialize(param),
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse<List<T>>.Fail(ex.Message);
+            return ApiResponse<List<T>>.Fail(DbErrors.ClientMessage(ex));
         }
     }
 
@@ -275,7 +274,7 @@ public class DbExec
         try
         {
             Exec(sp, param, timeout);
-            return ApiResponse.Ok(msg);
+            return ApiResponse.OkMessage(msg);
         }
         catch (Exception ex)
         {
@@ -284,19 +283,11 @@ public class DbExec
                 controller: controller,
                 action: callerMethod,
                 spName: sp,
-                inputParams: SerializeParam(param),
+                inputParams: LogRedactor.Serialize(param),
                 callerMethod: callerMethod,
                 callerFile: callerFile,
                 callerLine: callerLine);
-            return ApiResponse.Fail(ex.Message);
+            return ApiResponse.Fail(DbErrors.ClientMessage(ex));
         }
-    }
-
-    // ─── Serialize params for logging (private helper) ───
-    private static string? SerializeParam(object? param)
-    {
-        if (param == null) return null;
-        try { return JsonConvert.SerializeObject(param); }
-        catch { return param.ToString(); }
     }
 }
